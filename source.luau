@@ -48,6 +48,9 @@ local Config = {
     TeamCheck = false,
     VisibleCheck = false,
     AliveCheck = true,
+
+    PlayersEnabled = true,
+    ObjectsEnabled = true,
 }
 
 local unloaded = false
@@ -92,10 +95,22 @@ local AdornFolder = Instance.new("Folder")
 AdornFolder.Name = "sl_adorn_" .. tostring(math.random(100000, 999999))
 AdornFolder.Parent = Workspace
 
+local function getOwnerPlayer(obj)
+    if not obj then return nil end
+    local model = obj:IsA("Model") and obj or obj.Parent
+    if not model then return nil end
+    if not model:IsA("Model") then return nil end
+    local ok, plr = pcall(function() return Players:GetPlayerFromCharacter(model) end)
+    if ok then return plr end
+    return nil
+end
+
 local function getPosition(obj)
     if obj:IsA("Model") then
         local ok, pivot = pcall(function() return obj:GetPivot() end)
         if ok then return pivot.Position end
+        local ok2, cf = pcall(function() return (obj:GetBoundingBox()) end)
+        if ok2 and cf then return cf.Position end
         local pp = obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart")
         if pp then return pp.Position end
         return Vector3.zero
@@ -107,6 +122,8 @@ local function getSize(obj)
     if obj:IsA("Model") then
         local ok, _, size = pcall(function() return obj:GetBoundingBox() end)
         if ok and size and size.Magnitude > 0 then return size end
+        local ok2, ext = pcall(function() return obj:GetExtentsSize() end)
+        if ok2 and ext and ext.Magnitude > 0 then return ext end
         local pp = obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart")
         if pp then return pp.Size end
         return Vector3.new(4, 5, 2)
@@ -257,9 +274,7 @@ end
 
 local function isTeammate(obj)
     if not Config.TeamCheck then return false end
-    local model = obj:IsA("Model") and obj or obj.Parent
-    if not model then return false end
-    local plr = Players:GetPlayerFromCharacter(model)
+    local plr = getOwnerPlayer(obj)
     if not plr or plr == LocalPlayer then return false end
     if not plr.Team or not LocalPlayer.Team then return false end
     return plr.Team == LocalPlayer.Team
@@ -452,6 +467,16 @@ local function refresh(e)
         return
     end
 
+    local isPlayerESP = getOwnerPlayer(obj) ~= nil
+    if isPlayerESP and not Config.PlayersEnabled then
+        hideElement(e)
+        return
+    end
+    if not isPlayerESP and not Config.ObjectsEnabled then
+        hideElement(e)
+        return
+    end
+
     if isTeammate(obj) or not isAlive(obj) or not isVisible(obj) then
         hideElement(e)
         return
@@ -592,12 +617,20 @@ function API:Add(object, text, color)
     return e
 end
 
+function API:AddObject(object, text, color)
+    return API:Add(object, text, color)
+end
+
 function API:Remove(object)
     local e = elements[object]
     if e then
         e.active = false
         destroyElement(e)
     end
+end
+
+function API:RemoveObject(object)
+    return API:Remove(object)
 end
 
 function API:Update(object, text, color)
